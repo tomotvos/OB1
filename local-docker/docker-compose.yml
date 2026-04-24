@@ -24,12 +24,12 @@ services:
       DATABASE_URL: postgres://openbrain:${POSTGRES_PASSWORD}@postgres:5432/openbrain
       MCP_ACCESS_KEY: ${MCP_ACCESS_KEY}
       PORT: 3000
-      AWS_REGION: us-west-2
-      AWS_PROFILE: ic-dev-refresh
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_PROFILE: ${AWS_PROFILE:-default}
       AWS_SHARED_CREDENTIALS_FILE: /root/.aws/credentials
     volumes:
       - type: bind
-        source: C:\Users\tom.otvos\.aws
+        source: ${AWS_HOME}
         target: /root/.aws
         read_only: true
     depends_on:

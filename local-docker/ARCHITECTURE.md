@@ -33,8 +33,8 @@ functions (`match_thoughts`, `upsert_thought`), same everything — just running
 - Metadata extraction: `anthropic.claude-haiku-4-5-20251001`
 
 **Why:** Same data privacy constraint. AWS Bedrock is already approved — data stays
-within the corporate AWS account. IAM is already set up (profile: `ic-dev-refresh`,
-region: `us-west-2`).
+within the corporate AWS account. Configure your AWS profile and region in `.env`
+(see `.env.example`).
 
 **Schema impact:** Vector dimension changed from 1536 → 1024. Both `01-schema.sql`
 references updated accordingly.
@@ -78,15 +78,15 @@ The `node:22-alpine` image is pulled and built as part of `docker compose up`.
 
 ### 4. Credentials
 
-AWS credentials (`ic-dev-refresh` profile) are temporary session tokens that rotate
-automatically. The `~/.aws/credentials` file on the host is always current.
+AWS credentials are temporary session tokens that rotate automatically. The
+`~/.aws/credentials` file on the host is always current.
 
 **Attempted approaches:**
 - Copy credentials into `.env` — fails when tokens rotate
 - Bind-mount `~/.aws` into container — works, but Git Bash path translation (`/root`
   → `C:/Program Files/Git/root`) requires `MSYS_NO_PATHCONV=1` for docker exec
-  commands. The actual mount using a Windows absolute path
-  (`C:\Users\tom.otvos\.aws`) works correctly inside the container.
+  commands. The actual mount using a Windows absolute path set via `AWS_HOME` in
+  `.env` works correctly inside the container.
 
 **Confirmed working:** The credentials file is correctly mounted at `/root/.aws/` in
 the container. The issue is not the mount — it is the AWS SDK's HTTP/2 dependency in
@@ -106,7 +106,7 @@ mcp-server (node:22-alpine)
   - Port 3000
   - Source: local-docker/server/
   - Env: DATABASE_URL, MCP_ACCESS_KEY, AWS_REGION, AWS_PROFILE
-  - Volume: C:\Users\tom.otvos\.aws → /root/.aws (read-only)
+  - Volume: ${AWS_HOME} → /root/.aws (read-only)
 ```
 
 Ollama container was removed — Bedrock replaces it entirely.

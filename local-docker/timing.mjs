@@ -4,11 +4,11 @@ import { fromIni } from "@aws-sdk/credential-providers";
 
 const sql = postgres(process.env.DATABASE_URL);
 const bedrock = new BedrockRuntimeClient({
-  region: process.env.AWS_REGION || "us-west-2",
+  region: process.env.AWS_REGION || "us-east-1",
   credentials: fromIni({
-    profile: process.env.AWS_PROFILE || "ic-dev-refresh",
-    filepath: "/root/.aws/credentials",
-    configFilepath: "/root/.aws/config",
+    profile: process.env.AWS_PROFILE || "default",
+    filepath: process.env.AWS_SHARED_CREDENTIALS_FILE || undefined,
+    configFilepath: process.env.AWS_CONFIG_FILE || undefined,
   }),
 });
 
