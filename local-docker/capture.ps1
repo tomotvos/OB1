@@ -38,14 +38,22 @@ $body = @{
 } | ConvertTo-Json -Depth 5
 
 try {
-    $response = Invoke-RestMethod `
+    $response = Invoke-WebRequest `
         -Uri "http://localhost:3000/mcp" `
         -Method POST `
         -ContentType "application/json" `
-        -Headers @{ "x-brain-key" = $key } `
+        -Headers @{ "x-brain-key" = $key; "Accept" = "application/json, text/event-stream" } `
         -Body $body
 
-    $text = $response.result.content[0].text
+    # StreamableHTTP returns SSE: lines like "data: {...}"
+    $dataLine = ($response.Content -split "`n") | Where-Object { $_ -match "^data: " } | Select-Object -First 1
+    $json = ($dataLine -replace "^data: ", "") | ConvertFrom-Json
+    $text = $json.result.content[0].text
+
+    if ($json.result.isError) {
+        Write-Error "Brain error: $text"
+        exit 1
+    }
     Write-Host "Captured: $text"
 } catch {
     Write-Error "Failed to capture: $_"
