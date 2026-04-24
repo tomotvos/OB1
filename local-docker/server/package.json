@@ -7,8 +7,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "3.839.0",
-    "@aws-sdk/credential-providers": "3.839.0",
-    "@hono/mcp": "0.1.1",
+"@hono/mcp": "0.1.1",
     "@hono/node-server": "1.13.7",
     "@modelcontextprotocol/sdk": "1.24.3",
     "hono": "4.9.2",

@@ -5,25 +5,19 @@ import { Hono } from "hono";
 import { z } from "zod";
 import postgres from "postgres";
 import { BedrockRuntimeClient, InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
-import { fromIni } from "@aws-sdk/credential-providers";
 
 const DATABASE_URL = process.env.DATABASE_URL!;
 const MCP_ACCESS_KEY = process.env.MCP_ACCESS_KEY!;
 const PORT = parseInt(process.env.PORT || "3000");
 const AWS_REGION = process.env.AWS_REGION || "us-west-2";
-const AWS_PROFILE = process.env.AWS_PROFILE || "ic-dev-refresh";
 
 const sql = postgres(DATABASE_URL);
 
+// Create a fresh client per call so the SDK default provider chain re-reads
+// credentials from the bind-mounted ~/.aws on every invocation, picking up
+// rotated session tokens without requiring a container restart.
 function makeBedrock() {
-  return new BedrockRuntimeClient({
-    region: AWS_REGION,
-    credentials: fromIni({
-      profile: AWS_PROFILE,
-      filepath: "/root/.aws/credentials",
-      configFilepath: "/root/.aws/config",
-    }),
-  });
+  return new BedrockRuntimeClient({ region: AWS_REGION });
 }
 
 function parseMeta(raw: unknown): Record<string, unknown> {
