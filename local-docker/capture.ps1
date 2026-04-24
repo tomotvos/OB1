@@ -46,7 +46,7 @@ try {
         -Body $body
 
     # StreamableHTTP returns SSE: lines like "data: {...}"
-    $dataLine = ($response.Content -split "`n") | Where-Object { $_ -match "^data: " } | Select-Object -First 1
+    $dataLine = ([System.Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray()) -split "`n") | Where-Object { $_ -match "^data: " } | Select-Object -First 1
     $json = ($dataLine -replace "^data: ", "") | ConvertFrom-Json
     $text = $json.result.content[0].text
 
