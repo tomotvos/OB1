@@ -12,6 +12,9 @@ supabase/
 __pycache__/
 *.pyc
 
+# Local Docker setup
+local-docker/.env
+
 # Credentials & runtime state
 .env
 .env.local
