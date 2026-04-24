@@ -28,7 +28,7 @@ create trigger thoughts_updated_at
 
 create or replace function match_thoughts(
   query_embedding vector(1024),
-  match_threshold float default 0.3,
+  match_threshold float default 0.25,
   match_count int default 10,
   filter jsonb default '{}'::jsonb
 )
