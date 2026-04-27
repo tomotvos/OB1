@@ -27,3 +27,6 @@ sync-log.json
 
 # Build artifacts
 deno.lock
+
+# Local audit output
+local-docker/session-audit.tsv
