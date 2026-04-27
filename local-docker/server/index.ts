@@ -15,11 +15,17 @@ const AWS_PROFILE = process.env.AWS_PROFILE || "default";
 
 const sql = postgres(DATABASE_URL);
 
-// Fresh fromIni() on every call — re-reads the bind-mounted credentials file,
-// picking up hourly STS token rotations without a container restart.
+// SDK memoizes credentials until `expiration` passes. STS tokens from the
+// bind-mounted ~/.aws rotate every ~59 min; a 10-min expiration forces a
+// file re-read roughly every 5 min (SDK refreshes proactively) so rotated
+// tokens are picked up without a container restart.
+const CRED_TTL_MS = 10 * 60_000;
 const bedrock = new BedrockRuntimeClient({
   region: AWS_REGION,
-  credentials: () => fromIni({ profile: AWS_PROFILE })(),
+  credentials: async () => {
+    const creds = await fromIni({ profile: AWS_PROFILE })();
+    return { ...creds, expiration: new Date(Date.now() + CRED_TTL_MS) };
+  },
 });
 
 function parseMeta(raw: unknown): Record<string, unknown> {
