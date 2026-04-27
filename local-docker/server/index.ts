@@ -5,20 +5,22 @@ import { Hono } from "hono";
 import { z } from "zod";
 import postgres from "postgres";
 import { BedrockRuntimeClient, InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
+import { fromIni } from "@aws-sdk/credential-provider-ini";
 
 const DATABASE_URL = process.env.DATABASE_URL!;
 const MCP_ACCESS_KEY = process.env.MCP_ACCESS_KEY!;
 const PORT = parseInt(process.env.PORT || "3000");
 const AWS_REGION = process.env.AWS_REGION || "us-west-2";
+const AWS_PROFILE = process.env.AWS_PROFILE || "default";
 
 const sql = postgres(DATABASE_URL);
 
-// Create a fresh client per call so the SDK default provider chain re-reads
-// credentials from the bind-mounted ~/.aws on every invocation, picking up
-// rotated session tokens without requiring a container restart.
-function makeBedrock() {
-  return new BedrockRuntimeClient({ region: AWS_REGION });
-}
+// Fresh fromIni() on every call — re-reads the bind-mounted credentials file,
+// picking up hourly STS token rotations without a container restart.
+const bedrock = new BedrockRuntimeClient({
+  region: AWS_REGION,
+  credentials: () => fromIni({ profile: AWS_PROFILE })(),
+});
 
 function parseMeta(raw: unknown): Record<string, unknown> {
   if (!raw) return {};
@@ -33,7 +35,7 @@ async function getEmbedding(text: string): Promise<number[]> {
     accept: "application/json",
     body: JSON.stringify({ inputText: text, dimensions: 1024, normalize: true }),
   });
-  const resp = await makeBedrock().send(cmd);
+  const resp = await bedrock.send(cmd);
   const body = JSON.parse(new TextDecoder().decode(resp.body));
   return body.embedding;
 }
@@ -60,7 +62,7 @@ Thought: ${text}`,
       }],
     }),
   });
-  const resp = await makeBedrock().send(cmd);
+  const resp = await bedrock.send(cmd);
   const body = JSON.parse(new TextDecoder().decode(resp.body));
   try {
     const match = body.content[0].text.match(/\{[\s\S]*\}/);
@@ -266,6 +268,15 @@ app.all("*", async (c) => {
   return transport.handleRequest(c);
 });
 
-serve({ fetch: app.fetch, port: PORT }, () => {
-  console.log(`Open Brain MCP server running on port ${PORT}`);
-});
+(async () => {
+  try {
+    const creds = await fromIni({ profile: AWS_PROFILE })();
+    console.log(`AWS credentials loaded for profile "${AWS_PROFILE}" (${creds.accessKeyId.substring(0, 8)}…)`);
+  } catch (e) {
+    console.error(`FATAL: Cannot load AWS credentials for profile "${AWS_PROFILE}":`, (e as Error).message);
+    process.exit(1);
+  }
+  serve({ fetch: app.fetch, port: PORT }, () => {
+    console.log(`Open Brain MCP server running on port ${PORT}`);
+  });
+})();
