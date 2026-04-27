@@ -30,23 +30,23 @@ function toSlug(winPath) {
     .replace(/\./g, '-');
 }
 
-const rows = [['project', 'sessionId', 'availability']];
+const rows = [['project', 'sessionId', 'availability', 'path']];
 
 for (const { project, sessionId } of seen.values()) {
   const slug = toSlug(project);
   const projectDir = path.join(projectsDir, slug);
 
   if (!fs.existsSync(projectDir)) {
-    rows.push([project, sessionId, 'no_project_dir']);
+    rows.push([project, sessionId, 'no_project_dir', '']);
     continue;
   }
 
   // Check directly for the JSONL file — sessions-index.json is not always present
   const jsonlFile = path.join(projectDir, `${sessionId}.jsonl`);
   if (fs.existsSync(jsonlFile)) {
-    rows.push([project, sessionId, 'available']);
+    rows.push([project, sessionId, 'available', jsonlFile]);
   } else {
-    rows.push([project, sessionId, 'no_jsonl_file']);
+    rows.push([project, sessionId, 'no_jsonl_file', '']);
   }
 }
 
