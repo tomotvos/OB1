@@ -41,29 +41,12 @@ for (const { project, sessionId } of seen.values()) {
     continue;
   }
 
-  const indexFile = path.join(projectDir, 'sessions-index.json');
-  if (!fs.existsSync(indexFile)) {
-    rows.push([project, sessionId, 'no_sessions_index']);
-    continue;
-  }
-
-  let index;
-  try { index = JSON.parse(fs.readFileSync(indexFile, 'utf8')); } catch {
-    rows.push([project, sessionId, 'index_parse_error']);
-    continue;
-  }
-
-  const entry = (index.entries || []).find(e => e.sessionId === sessionId);
-  if (!entry) {
-    rows.push([project, sessionId, 'not_in_index']);
-    continue;
-  }
-
-  const fullPath = entry.fullPath.replace(/\\/g, '/').replace(/^C:/, 'C:');
-  if (fs.existsSync(fullPath)) {
+  // Check directly for the JSONL file — sessions-index.json is not always present
+  const jsonlFile = path.join(projectDir, `${sessionId}.jsonl`);
+  if (fs.existsSync(jsonlFile)) {
     rows.push([project, sessionId, 'available']);
   } else {
-    rows.push([project, sessionId, 'index_only_file_missing']);
+    rows.push([project, sessionId, 'no_jsonl_file']);
   }
 }
 
