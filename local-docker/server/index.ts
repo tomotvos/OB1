@@ -5,28 +5,15 @@ import { Hono } from "hono";
 import { z } from "zod";
 import postgres from "postgres";
 import { BedrockRuntimeClient, InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
-import { fromIni } from "@aws-sdk/credential-provider-ini";
 
 const DATABASE_URL = process.env.DATABASE_URL!;
 const MCP_ACCESS_KEY = process.env.MCP_ACCESS_KEY!;
 const PORT = parseInt(process.env.PORT || "3000");
 const AWS_REGION = process.env.AWS_REGION || "us-west-2";
-const AWS_PROFILE = process.env.AWS_PROFILE || "default";
 
 const sql = postgres(DATABASE_URL);
 
-// SDK memoizes credentials until `expiration` passes. STS tokens from the
-// bind-mounted ~/.aws rotate every ~59 min with only ~1 min overlap before
-// the old token expires. A 60s TTL ensures the SDK re-reads the credentials
-// file frequently enough to pick up the new token within that window.
-const CRED_TTL_MS = 60_000;
-const bedrock = new BedrockRuntimeClient({
-  region: AWS_REGION,
-  credentials: async () => {
-    const creds = await fromIni({ profile: AWS_PROFILE })();
-    return { ...creds, expiration: new Date(Date.now() + CRED_TTL_MS) };
-  },
-});
+const bedrock = new BedrockRuntimeClient({ region: AWS_REGION });
 
 function parseMeta(raw: unknown): Record<string, unknown> {
   if (!raw) return {};
@@ -276,10 +263,16 @@ app.all("*", async (c) => {
 
 (async () => {
   try {
-    const creds = await fromIni({ profile: AWS_PROFILE })();
-    console.log(`AWS credentials loaded for profile "${AWS_PROFILE}" (${creds.accessKeyId.substring(0, 8)}…)`);
+    const cmd = new InvokeModelCommand({
+      modelId: "amazon.titan-embed-text-v2:0",
+      contentType: "application/json",
+      accept: "application/json",
+      body: JSON.stringify({ inputText: "startup health check", dimensions: 1024, normalize: true }),
+    });
+    await bedrock.send(cmd);
+    console.log(`AWS Bedrock health check passed (profile: ${process.env.AWS_PROFILE || "default"})`);
   } catch (e) {
-    console.error(`FATAL: Cannot load AWS credentials for profile "${AWS_PROFILE}":`, (e as Error).message);
+    console.error("FATAL: Bedrock health check failed:", (e as Error).message);
     process.exit(1);
   }
   serve({ fetch: app.fetch, port: PORT }, () => {
