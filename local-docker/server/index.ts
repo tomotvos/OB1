@@ -16,10 +16,10 @@ const AWS_PROFILE = process.env.AWS_PROFILE || "default";
 const sql = postgres(DATABASE_URL);
 
 // SDK memoizes credentials until `expiration` passes. STS tokens from the
-// bind-mounted ~/.aws rotate every ~59 min; a 10-min expiration forces a
-// file re-read roughly every 5 min (SDK refreshes proactively) so rotated
-// tokens are picked up without a container restart.
-const CRED_TTL_MS = 10 * 60_000;
+// bind-mounted ~/.aws rotate every ~59 min with only ~1 min overlap before
+// the old token expires. A 60s TTL ensures the SDK re-reads the credentials
+// file frequently enough to pick up the new token within that window.
+const CRED_TTL_MS = 60_000;
 const bedrock = new BedrockRuntimeClient({
   region: AWS_REGION,
   credentials: async () => {
