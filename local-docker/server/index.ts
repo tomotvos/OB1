@@ -5,20 +5,40 @@ import { Hono } from "hono";
 import { z } from "zod";
 import postgres from "postgres";
 import { BedrockRuntimeClient, InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
-import { fromIni } from "@aws-sdk/credential-provider-ini";
+import { readFileSync } from "fs";
 
 const DATABASE_URL = process.env.DATABASE_URL!;
 const MCP_ACCESS_KEY = process.env.MCP_ACCESS_KEY!;
 const PORT = parseInt(process.env.PORT || "3000");
 const AWS_REGION = process.env.AWS_REGION || "us-west-2";
 const AWS_PROFILE = process.env.AWS_PROFILE || "default";
+const AWS_CREDENTIALS_FILE = process.env.AWS_SHARED_CREDENTIALS_FILE || `${process.env.HOME || "/root"}/.aws/credentials`;
 
 const sql = postgres(DATABASE_URL);
+
+function readCredentials() {
+  const text = readFileSync(AWS_CREDENTIALS_FILE, "utf8").replace(/\r/g, "");
+  const sections: Record<string, Record<string, string>> = {};
+  let current = "";
+  for (const line of text.split("\n")) {
+    const section = line.match(/^\[(.+)\]/);
+    if (section) { current = section[1]; sections[current] = {}; continue; }
+    const kv = line.match(/^([^=]+)=(.*)$/);
+    if (kv && current) sections[current][kv[1].trim()] = kv[2].trim();
+  }
+  const profile = sections[AWS_PROFILE] || sections["default"];
+  if (!profile?.aws_access_key_id) throw new Error(`No credentials found for profile: ${AWS_PROFILE}`);
+  return {
+    accessKeyId: profile.aws_access_key_id,
+    secretAccessKey: profile.aws_secret_access_key,
+    ...(profile.aws_session_token ? { sessionToken: profile.aws_session_token } : {}),
+  };
+}
 
 function makeBedrock() {
   return new BedrockRuntimeClient({
     region: AWS_REGION,
-    credentials: fromIni({ profile: AWS_PROFILE }),
+    credentials: readCredentials(),
   });
 }
 
