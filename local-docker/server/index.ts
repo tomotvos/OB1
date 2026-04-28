@@ -5,15 +5,22 @@ import { Hono } from "hono";
 import { z } from "zod";
 import postgres from "postgres";
 import { BedrockRuntimeClient, InvokeModelCommand } from "@aws-sdk/client-bedrock-runtime";
+import { fromIni } from "@aws-sdk/credential-provider-ini";
 
 const DATABASE_URL = process.env.DATABASE_URL!;
 const MCP_ACCESS_KEY = process.env.MCP_ACCESS_KEY!;
 const PORT = parseInt(process.env.PORT || "3000");
 const AWS_REGION = process.env.AWS_REGION || "us-west-2";
+const AWS_PROFILE = process.env.AWS_PROFILE || "default";
 
 const sql = postgres(DATABASE_URL);
 
-const bedrock = new BedrockRuntimeClient({ region: AWS_REGION });
+function makeBedrock() {
+  return new BedrockRuntimeClient({
+    region: AWS_REGION,
+    credentials: fromIni({ profile: AWS_PROFILE }),
+  });
+}
 
 function parseMeta(raw: unknown): Record<string, unknown> {
   if (!raw) return {};
@@ -28,7 +35,7 @@ async function getEmbedding(text: string): Promise<number[]> {
     accept: "application/json",
     body: JSON.stringify({ inputText: text, dimensions: 1024, normalize: true }),
   });
-  const resp = await bedrock.send(cmd);
+  const resp = await makeBedrock().send(cmd);
   const body = JSON.parse(new TextDecoder().decode(resp.body));
   return body.embedding;
 }
@@ -55,7 +62,7 @@ Thought: ${text}`,
       }],
     }),
   });
-  const resp = await bedrock.send(cmd);
+  const resp = await makeBedrock().send(cmd);
   const body = JSON.parse(new TextDecoder().decode(resp.body));
   try {
     const match = body.content[0].text.match(/\{[\s\S]*\}/);
@@ -269,7 +276,7 @@ app.all("*", async (c) => {
       accept: "application/json",
       body: JSON.stringify({ inputText: "startup health check", dimensions: 1024, normalize: true }),
     });
-    await bedrock.send(cmd);
+    await makeBedrock().send(cmd);
     console.log(`AWS Bedrock health check passed (profile: ${process.env.AWS_PROFILE || "default"})`);
   } catch (e) {
     console.error("FATAL: Bedrock health check failed:", (e as Error).message);
