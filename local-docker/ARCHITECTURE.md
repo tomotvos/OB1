@@ -113,18 +113,156 @@ Ollama container was removed — Bedrock replaces it entirely.
 
 ---
 
+## REST API (Human Capture Clients)
+
+In addition to the MCP endpoint, the server exposes two plain REST routes for
+capture and search from non-MCP clients (browser, scripts, hotkeys). Both use the
+same `x-brain-key` authentication header and return plain JSON — no SSE, no
+JSON-RPC envelope.
+
+### `POST /capture-external`
+
+Captures a thought from any external source.
+
+**Request body:**
+```json
+{
+  "content": "The thought to capture",
+  "source": "teams|outlook|browser-selection|browser-url|clipboard|terminal|...",
+  "title": "Optional page or document title",
+  "url": "Optional source URL"
+}
+```
+
+Only `content` is required. `source`, `title`, and `url` are stored as provenance
+metadata alongside the AI-extracted fields (`type`, `topics`, `people`, etc.).
+
+**Response:**
+```json
+{ "id": "uuid", "type": "observation", "topics": ["tag1", "tag2"] }
+```
+
+### `POST /search-external`
+
+Searches thoughts semantically or browses by metadata filter.
+
+**Semantic search** (returns top N by vector similarity):
+```json
+{ "query": "what do I know about X", "limit": 10, "threshold": 0.25 }
+```
+
+**Browse by tag/type/source** (returns up to N sorted newest first, no embedding):
+```json
+{ "tag": "AWS" }
+{ "type": "idea" }
+{ "source": "teams" }
+```
+
+`tag`, `type`, and `source` can be combined. `limit` defaults to 10 for semantic
+search and 50 for browse mode.
+
+**Response:**
+```json
+{
+  "mode": "search|browse",
+  "results": [
+    {
+      "id": "uuid",
+      "content": "...",
+      "similarity": 87,
+      "type": "observation",
+      "topics": ["tag1"],
+      "source": "mcp",
+      "created_at": "2026-05-01T..."
+    }
+  ]
+}
+```
+
+`similarity` is `null` in browse mode (no ranking).
+
+---
+
+## Human Capture Clients
+
+### `bookmarklet.html`
+
+Open this file locally in Chrome and drag the button to the bookmarks bar. On any
+page, click the bookmark to capture:
+- **Selected text** → captured with `source: "browser-selection"`, plus `title` and `url`
+- **No selection** → captures the page URL with `source: "browser-url"` and `title`
+
+Shows a 3-second toast notification on success. Stores `OPEN_BRAIN_KEY` in
+`localStorage` — prompted once, never again.
+
+**Limitation:** Chrome blocks `fetch` to `http://localhost` from `https://` pages
+(mixed-content policy). Works on HTTP pages and local files. HTTPS sites (e.g.
+Confluence) require the server to be behind HTTPS (e.g. Caddy reverse proxy).
+
+### `capture.ahk`
+
+AutoHotkey v2 script providing a global system hotkey (`Ctrl+Shift+B` by default).
+On trigger:
+1. Reads the foreground window process name **before** anything steals focus
+2. Infers `source` from the active application (Teams, Outlook, Chrome, Edge, Word,
+   PowerPoint, OneNote, Windows Terminal → `"desktop"` for anything else)
+3. Sends `Ctrl+C` and reads the clipboard
+4. Reads `OPEN_BRAIN_KEY` from the environment
+5. POSTs to `/capture-external`
+6. Shows a tray toast with the result
+
+**To install:** Double-click `capture.ahk` (requires AutoHotkey v2). For startup:
+press `Win+R`, type `shell:startup`, drop a shortcut to `capture.ahk` there.
+
+**To change the hotkey:** Edit the `MyHotkey` line at the top of the script.
+
+### `capture.ps1`
+
+PowerShell script for terminal-based capture. Accepts a string argument or reads
+from the clipboard if none provided.
+
+```powershell
+.\capture.ps1 "A thought to capture"
+.\capture.ps1   # reads clipboard
+```
+
+Requires `OPEN_BRAIN_KEY` as a user/system environment variable.
+
+### `search.html`
+
+A standalone local search UI — open in Chrome directly from the filesystem. No build
+step, no dependencies.
+
+**Usage:**
+- Type a query and press Enter for semantic search (top 10 by similarity)
+- `tag:aws` — browse all thoughts tagged "aws", newest first
+- `type:idea` — browse all thoughts of type "idea", newest first
+- `source:teams` — browse all thoughts captured from Teams, newest first
+
+Results show match %, type, source, topics, and date as clickable badges. Clicking a
+topic or type badge triggers a browse search for that value. Key stored in
+`localStorage`, prompted once.
+
+---
+
 ## File Map
 
 ```
 local-docker/
   docker-compose.yml       — 2-container stack (postgres + mcp-server)
-  .env                     — POSTGRES_PASSWORD, MCP_ACCESS_KEY, AWS_PROFILE
+  .env                     — POSTGRES_PASSWORD, MCP_ACCESS_KEY, AWS_PROFILE, AWS_HOME
   .env.example             — template (committed)
-  timing-test.sh           — direct HTTP benchmark script (bash timing-test.sh)
+  bookmarklet.html         — Chrome bookmarklet installer page
+  capture.ahk              — AutoHotkey v2 global hotkey capture script
+  capture.ps1              — PowerShell capture script (clipboard or argument)
+  search.html              — Standalone browser search UI
+  session-audit.mjs        — Utility: audit Claude Code session availability
+  timing-test.sh           — Direct HTTP benchmark script (bash timing-test.sh)
+  timing.mjs               — Node.js timing utility
   init-db/
     01-schema.sql          — thoughts table, indexes, match_thoughts, upsert_thought
   server/
-    index.ts               — MCP server (Node.js)
+    index.ts               — MCP + REST server (Node.js/Hono)
     package.json           — npm dependencies
     Dockerfile             — node:22-alpine base
 ```
@@ -201,16 +339,28 @@ before recording benchmark numbers.
 
 - Postgres + pgvector schema initializes correctly
 - MCP server starts and serves all 5 tools
-- Auth (`x-brain-key` header) works
-- All 5 tools work correctly against Postgres:
+- Auth (`x-brain-key` header) works on all endpoints
+- All 5 MCP tools work correctly:
   - `capture_thought` — stores content + metadata, updates embedding
   - `search_thoughts` — vector similarity search with threshold
   - `list_thoughts` — filtered recent thoughts
   - `thought_stats` — aggregated counts
   - `enrich_thoughts` — batch metadata extraction for untagged thoughts
+- REST endpoints work:
+  - `POST /capture-external` — plain JSON capture from any HTTP client
+  - `POST /search-external` — semantic search and metadata browse
+- Chrome bookmarklet captures selected text or page URL from any HTTP page
+- AutoHotkey global hotkey captures from any Windows application
+- PowerShell capture script works from terminal
+- Standalone search UI works from local filesystem
 - Claude Code MCP connection works (`claude mcp add --transport http --scope user`)
 - Credential file mount works (Windows path required)
+- AWS credential rotation is handled automatically — `makeBedrock()` reads fresh
+  credentials on every call; no restart required after token rotation
 
-## What Does Not Work
+## What Does Not Work / Known Limitations
 
-- Nothing known. All blockers resolved by the Node.js port.
+- Bookmarklet is blocked by Chrome's mixed-content policy on HTTPS pages — requires
+  HTTPS on the server side to work on sites like Confluence
+- Startup health check calls `process.exit(1)` on Bedrock failure — if the container
+  restarts during an auth outage it will not come back up until credentials are valid
