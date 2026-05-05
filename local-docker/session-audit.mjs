@@ -1,9 +1,10 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const home = 'C:/Users/tom.otvos';
+const home = os.homedir();
 const historyFile = path.join(home, '.claude/history.jsonl');
 const projectsDir = path.join(home, '.claude/projects');
 const outputFile = path.join(__dirname, 'session-audit.tsv');
@@ -22,7 +23,7 @@ for (const line of lines) {
 }
 
 // Convert Windows project path to Claude project dir slug
-// e.g. C:\Users\tom.otvos\Dev\foo -> C--Users-tom-otvos-Dev-foo
+// e.g. C:\Users\alice\Dev\foo -> C--Users-alice-Dev-foo
 function toSlug(winPath) {
   return winPath
     .replace(/^[A-Za-z]:\\/, 'C--')
