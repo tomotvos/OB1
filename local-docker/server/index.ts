@@ -92,6 +92,25 @@ Thought: ${text}`,
   }
 }
 
+async function captureThought(
+  content: string,
+  provenance: { source?: string; title?: string; url?: string } = {}
+): Promise<{ id: string; metadata: Record<string, unknown> }> {
+  const [embedding, metadata] = await Promise.all([getEmbedding(content), extractMetadata(content)]);
+  const fullMetadata: Record<string, unknown> = {
+    ...metadata,
+    source: provenance.source || "mcp",
+    ...(provenance.title ? { title: provenance.title } : {}),
+    ...(provenance.url ? { url: provenance.url } : {}),
+  };
+  const [{ upsert_thought: result }] = await sql<{ upsert_thought: { id: string } }[]>`
+    select upsert_thought(${content}, ${sql.json({ metadata: fullMetadata })})
+  `;
+  const vecStr = `[${embedding.join(",")}]`;
+  await sql`update thoughts set embedding = ${vecStr}::vector where id = ${result.id}::uuid`;
+  return { id: result.id, metadata: fullMetadata };
+}
+
 // --- MCP Server Setup ---
 
 const server = new McpServer({ name: "open-brain", version: "1.0.0" });
@@ -221,18 +240,11 @@ server.registerTool(
   },
   async ({ content }) => {
     try {
-      const [embedding, metadata] = await Promise.all([getEmbedding(content), extractMetadata(content)]);
-      const payload = { metadata: { ...metadata, source: "mcp" } };
-      const [{ upsert_thought: result }] = await sql<{ upsert_thought: { id: string } }[]>`
-        select upsert_thought(${content}, ${sql.json(payload)})
-      `;
-      const vecStr = `[${embedding.join(",")}]`;
-      await sql`update thoughts set embedding = ${vecStr}::vector where id = ${result.id}::uuid`;
-      const meta = metadata as Record<string, unknown>;
-      let confirmation = `Captured as ${meta.type || "thought"}`;
-      if (Array.isArray(meta.topics) && meta.topics.length) confirmation += ` — ${(meta.topics as string[]).join(", ")}`;
-      if (Array.isArray(meta.people) && meta.people.length) confirmation += ` | People: ${(meta.people as string[]).join(", ")}`;
-      if (Array.isArray(meta.action_items) && meta.action_items.length) confirmation += ` | Actions: ${(meta.action_items as string[]).join("; ")}`;
+      const { metadata } = await captureThought(content);
+      let confirmation = `Captured as ${metadata.type || "thought"}`;
+      if (Array.isArray(metadata.topics) && metadata.topics.length) confirmation += ` — ${(metadata.topics as string[]).join(", ")}`;
+      if (Array.isArray(metadata.people) && metadata.people.length) confirmation += ` | People: ${(metadata.people as string[]).join(", ")}`;
+      if (Array.isArray(metadata.action_items) && metadata.action_items.length) confirmation += ` | Actions: ${(metadata.action_items as string[]).join("; ")}`;
       return { content: [{ type: "text" as const, text: confirmation }] };
     } catch (err: unknown) {
       return { content: [{ type: "text" as const, text: `Error: ${(err as Error).message}` }], isError: true };
@@ -280,6 +292,92 @@ const corsHeaders = {
 
 const app = new Hono();
 app.options("*", (c) => c.text("ok", 200, corsHeaders));
+
+app.post("/capture-external", async (c) => {
+  const provided = c.req.header("x-brain-key") || new URL(c.req.url).searchParams.get("key");
+  if (!provided || provided !== MCP_ACCESS_KEY) return c.json({ error: "Invalid or missing access key" }, 401, corsHeaders);
+  let body: { content?: string; source?: string; title?: string; url?: string };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400, corsHeaders);
+  }
+  if (!body.content || body.content.trim() === "") {
+    return c.json({ error: "content is required" }, 400, corsHeaders);
+  }
+  try {
+    const { id, metadata } = await captureThought(body.content.trim(), {
+      source: body.source,
+      title: body.title,
+      url: body.url,
+    });
+    return c.json({ id, type: metadata.type, topics: metadata.topics }, 200, corsHeaders);
+  } catch (err: unknown) {
+    return c.json({ error: (err as Error).message }, 500, corsHeaders);
+  }
+});
+
+app.post("/search-external", async (c) => {
+  const provided = c.req.header("x-brain-key") || new URL(c.req.url).searchParams.get("key");
+  if (!provided || provided !== MCP_ACCESS_KEY) return c.json({ error: "Invalid or missing access key" }, 401, corsHeaders);
+  let body: { query?: string; tag?: string; type?: string; source?: string; limit?: number; threshold?: number };
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid JSON body" }, 400, corsHeaders);
+  }
+  if (!body.query && !body.tag && !body.type && !body.source) {
+    return c.json({ error: "query, tag, type, or source is required" }, 400, corsHeaders);
+  }
+  try {
+    const limit = body.limit || 10;
+
+    // Tag/type/source browse — date-sorted, no embedding needed
+    if (body.tag || body.type || body.source) {
+      const filter: Record<string, unknown> = {};
+      if (body.tag) filter.topics = [body.tag];
+      if (body.type) filter.type = body.type;
+      if (body.source) filter.source = body.source;
+      const rows = await sql<{ id: string; content: string; metadata: Record<string, unknown>; created_at: string }[]>`
+        select id, content, metadata, created_at from thoughts
+        where metadata @> ${sql.json(filter)}::jsonb
+        order by created_at desc limit ${limit}
+      `;
+      const results = rows.map(t => ({
+        id: t.id,
+        content: t.content,
+        similarity: null,
+        type: (parseMeta(t.metadata).type as string) || "unknown",
+        topics: (parseMeta(t.metadata).topics as string[]) || [],
+        source: (parseMeta(t.metadata).source as string) || null,
+        created_at: t.created_at,
+      }));
+      return c.json({ results, mode: "browse" }, 200, corsHeaders);
+    }
+
+    // Semantic search
+    const threshold = body.threshold || 0.25;
+    const qEmb = await getEmbedding(body.query!.trim());
+    const vecStr = `[${qEmb.join(",")}]`;
+    const rows = await sql<{ id: string; content: string; metadata: Record<string, unknown>; similarity: number; created_at: string }[]>`
+      select id, content, metadata, similarity, created_at
+      from match_thoughts(${vecStr}::vector, ${threshold}, ${limit}, '{}'::jsonb)
+    `;
+    const results = rows.map(t => ({
+      id: t.id,
+      content: t.content,
+      similarity: Math.round(t.similarity * 100),
+      type: (parseMeta(t.metadata).type as string) || "unknown",
+      topics: (parseMeta(t.metadata).topics as string[]) || [],
+      source: (parseMeta(t.metadata).source as string) || null,
+      created_at: t.created_at,
+    }));
+    return c.json({ results, mode: "search" }, 200, corsHeaders);
+  } catch (err: unknown) {
+    return c.json({ error: (err as Error).message }, 500, corsHeaders);
+  }
+});
+
 app.all("*", async (c) => {
   const provided = c.req.header("x-brain-key") || new URL(c.req.url).searchParams.get("key");
   if (!provided || provided !== MCP_ACCESS_KEY) return c.json({ error: "Invalid or missing access key" }, 401, corsHeaders);

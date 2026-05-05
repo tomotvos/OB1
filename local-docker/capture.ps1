@@ -28,33 +28,19 @@ if (-not $Content -or $Content.Trim() -eq "") {
 }
 
 $body = @{
-    jsonrpc = "2.0"
-    id      = 1
-    method  = "tools/call"
-    params  = @{
-        name      = "capture_thought"
-        arguments = @{ content = $Content.Trim() }
-    }
-} | ConvertTo-Json -Depth 5
+    content = $Content.Trim()
+    source  = "clipboard"
+} | ConvertTo-Json
 
 try {
-    $response = Invoke-WebRequest `
-        -Uri "http://localhost:3000/mcp" `
+    $response = Invoke-RestMethod `
+        -Uri "http://localhost:3000/capture-external" `
         -Method POST `
         -ContentType "application/json" `
-        -Headers @{ "x-brain-key" = $key; "Accept" = "application/json, text/event-stream" } `
+        -Headers @{ "x-brain-key" = $key } `
         -Body $body
 
-    # StreamableHTTP returns SSE: lines like "data: {...}"
-    $dataLine = ([System.Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray()) -split "`n") | Where-Object { $_ -match "^data: " } | Select-Object -First 1
-    $json = ($dataLine -replace "^data: ", "") | ConvertFrom-Json
-    $text = $json.result.content[0].text
-
-    if ($json.result.isError) {
-        Write-Error "Brain error: $text"
-        exit 1
-    }
-    Write-Host "Captured: $text"
+    Write-Host "Captured: $($response.type) - $($response.topics -join ', ') (id: $($response.id))"
 } catch {
     Write-Error "Failed to capture: $_"
     exit 1
