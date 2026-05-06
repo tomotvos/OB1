@@ -27,6 +27,8 @@ services:
       AWS_REGION: ${AWS_REGION:-us-east-1}
       AWS_PROFILE: ${AWS_PROFILE:-default}
       AWS_SHARED_CREDENTIALS_FILE: /root/.aws/credentials
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-amazon.titan-embed-text-v2:0}
+      METADATA_MODEL: ${METADATA_MODEL:-us.anthropic.claude-haiku-4-5-20251001-v1:0}
     volumes:
       - type: bind
         source: ${AWS_HOME}

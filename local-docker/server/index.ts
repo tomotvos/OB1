@@ -13,6 +13,8 @@ const PORT = parseInt(process.env.PORT || "3000");
 const AWS_REGION = process.env.AWS_REGION || "us-west-2";
 const AWS_PROFILE = process.env.AWS_PROFILE || "default";
 const AWS_CREDENTIALS_FILE = process.env.AWS_SHARED_CREDENTIALS_FILE || `${process.env.HOME || "/root"}/.aws/credentials`;
+const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL || "amazon.titan-embed-text-v2:0";
+const METADATA_MODEL = process.env.METADATA_MODEL || "us.anthropic.claude-haiku-4-5-20251001-v1:0";
 
 const sql = postgres(DATABASE_URL);
 
@@ -50,7 +52,7 @@ function parseMeta(raw: unknown): Record<string, unknown> {
 
 async function getEmbedding(text: string): Promise<number[]> {
   const cmd = new InvokeModelCommand({
-    modelId: "amazon.titan-embed-text-v2:0",
+    modelId: EMBEDDING_MODEL,
     contentType: "application/json",
     accept: "application/json",
     body: JSON.stringify({ inputText: text, dimensions: 1024, normalize: true }),
@@ -62,7 +64,7 @@ async function getEmbedding(text: string): Promise<number[]> {
 
 async function extractMetadata(text: string): Promise<Record<string, unknown>> {
   const cmd = new InvokeModelCommand({
-    modelId: "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    modelId: METADATA_MODEL,
     contentType: "application/json",
     accept: "application/json",
     body: JSON.stringify({
@@ -389,7 +391,7 @@ app.all("*", async (c) => {
 (async () => {
   try {
     const cmd = new InvokeModelCommand({
-      modelId: "amazon.titan-embed-text-v2:0",
+      modelId: EMBEDDING_MODEL,
       contentType: "application/json",
       accept: "application/json",
       body: JSON.stringify({ inputText: "startup health check", dimensions: 1024, normalize: true }),
