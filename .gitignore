@@ -29,4 +29,4 @@ sync-log.json
 deno.lock
 
 # Local audit output
-local-docker/session-audit.tsv
+local-docker/scripts
