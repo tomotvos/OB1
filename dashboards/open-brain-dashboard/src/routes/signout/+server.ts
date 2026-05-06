@@ -1,7 +1,9 @@
 import { redirect } from '@sveltejs/kit';
-import type { RequestHandler } from '@sveltejs/kit';
 
-export const GET: RequestHandler = async ({ cookies }) => {
-	cookies.delete('ob_session', { path: '/' });
+export const GET = async ({ locals }: { locals: App.Locals }) => {
+	if (locals.supabase) {
+		await locals.supabase.auth.signOut();
+	}
+
 	throw redirect(303, '/signin');
 };

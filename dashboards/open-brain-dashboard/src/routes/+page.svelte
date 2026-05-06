@@ -19,8 +19,6 @@
 	let capturing = $state(false);
 	let selectedThought = $state<Thought | null>(null);
 	let latestResultKey = $state<string | null>(null);
-	let isBrowsing = $state(false);
-	let browseLimit = 50;
 	let searchInput: HTMLInputElement | null = null;
 
 	const typeButtonClass: Record<ThoughtType, string> = {
@@ -149,28 +147,11 @@
 
 	function clearResults() {
 		hasSearched = false;
-		isBrowsing = false;
 		thoughts = [];
 		latestResultKey = null;
 		selectedType = null;
 		selectedTopic = null;
 		selectedPerson = null;
-	}
-
-	async function browseAll() {
-		searching = true;
-		isBrowsing = true;
-		try {
-			const fetched = await getThoughts({ limit: browseLimit });
-			thoughts = fetched.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-			latestResultKey = null;
-			hasSearched = true;
-			extractFilters();
-		} catch (err) {
-			console.error('Failed to browse thoughts:', err);
-		} finally {
-			searching = false;
-		}
 	}
 
 	function filterByType(type: ThoughtType | null) {
@@ -318,14 +299,6 @@
 				</button>
 				{/if}
 				<button
-					type="button"
-					onclick={browseAll}
-					disabled={searching}
-					class="px-4 py-1.5 bg-white/10 hover:bg-white/20 disabled:opacity-70 text-text rounded-lg text-sm font-medium transition-colors"
-				>
-					Browse all
-				</button>
-				<button
 					type="submit"
 					disabled={searching}
 					class="w-28 px-4 py-1.5 bg-primary hover:bg-primary-light disabled:opacity-70 text-white rounded-lg text-sm font-medium transition-colors text-center"
@@ -338,10 +311,7 @@
 			<div class="mt-2 text-sm text-text-muted">Searching thoughts...</div>
 		{/if}
 		{#if hasSearched && !searching}
-			<div class="mt-2 flex items-center gap-4">
-				{#if isBrowsing && stats.total > browseLimit}
-					<span class="text-sm text-text-muted">Showing {browseLimit} of {stats.total} — refine with search</span>
-				{/if}
+			<div class="mt-2">
 				<button
 					type="button"
 					onclick={clearResults}
