@@ -122,6 +122,7 @@ server.registerTool(
   {
     title: "Search Thoughts",
     description: "Search captured thoughts by meaning. Use this when the user asks about a topic, person, or idea they've previously captured.",
+    annotations: { readOnlyHint: true },
     inputSchema: {
       query: z.string().describe("What to search for"),
       limit: z.number().optional().default(10),
@@ -162,6 +163,7 @@ server.registerTool(
   {
     title: "List Recent Thoughts",
     description: "List recently captured thoughts with optional filters by type, topic, person, or time range.",
+    annotations: { readOnlyHint: true },
     inputSchema: {
       limit: z.number().optional().default(10),
       type: z.string().optional().describe("Filter by type: observation, task, idea, reference, person_note"),
@@ -199,6 +201,7 @@ server.registerTool(
   {
     title: "Thought Statistics",
     description: "Get a summary of all captured thoughts: totals, types, top topics, and people.",
+    annotations: { readOnlyHint: true },
     inputSchema: {},
   },
   async () => {
@@ -236,6 +239,7 @@ server.registerTool(
   {
     title: "Capture Thought",
     description: "Save a new thought to the Open Brain. Generates an embedding and extracts metadata automatically.",
+    annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: false },
     inputSchema: {
       content: z.string().describe("The thought to capture — a clear, standalone statement that will make sense when retrieved later by any AI"),
     },
@@ -259,6 +263,7 @@ server.registerTool(
   {
     title: "Enrich Untagged Thoughts",
     description: "Run metadata extraction on all thoughts that have no metadata yet.",
+    annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: false },
     inputSchema: {
       limit: z.number().optional().default(20).describe("Max thoughts to process in one run"),
     },
@@ -322,27 +327,35 @@ app.post("/capture-external", async (c) => {
 app.post("/search-external", async (c) => {
   const provided = c.req.header("x-brain-key") || new URL(c.req.url).searchParams.get("key");
   if (!provided || provided !== MCP_ACCESS_KEY) return c.json({ error: "Invalid or missing access key" }, 401, corsHeaders);
-  let body: { query?: string; tag?: string; type?: string; source?: string; limit?: number; threshold?: number };
+  let body: { query?: string; tag?: string; type?: string; source?: string; date?: string; since?: string; until?: string; limit?: number; threshold?: number };
   try {
     body = await c.req.json();
   } catch {
     return c.json({ error: "Invalid JSON body" }, 400, corsHeaders);
   }
-  if (!body.query && !body.tag && !body.type && !body.source) {
-    return c.json({ error: "query, tag, type, or source is required" }, 400, corsHeaders);
+  if (!body.query && !body.tag && !body.type && !body.source && !body.date && !body.since && !body.until) {
+    return c.json({ error: "query, tag, type, source, date, since, or until is required" }, 400, corsHeaders);
   }
+  const isDate = (s: string | undefined) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
+  if (body.date && !isDate(body.date)) return c.json({ error: "date must be YYYY-MM-DD" }, 400, corsHeaders);
+  if (body.since && !isDate(body.since)) return c.json({ error: "since must be YYYY-MM-DD" }, 400, corsHeaders);
+  if (body.until && !isDate(body.until)) return c.json({ error: "until must be YYYY-MM-DD" }, 400, corsHeaders);
   try {
     const limit = body.limit || 10;
 
-    // Tag/type/source browse — date-sorted, no embedding needed
-    if (body.tag || body.type || body.source) {
+    // Browse mode — date-sorted, no embedding needed. Triggered by any non-query filter.
+    if (body.tag || body.type || body.source || body.date || body.since || body.until) {
       const filter: Record<string, unknown> = {};
       if (body.tag) filter.topics = [body.tag];
       if (body.type) filter.type = body.type;
       if (body.source) filter.source = body.source;
       const rows = await sql<{ id: string; content: string; metadata: Record<string, unknown>; created_at: string }[]>`
         select id, content, metadata, created_at from thoughts
-        where metadata @> ${sql.json(filter)}::jsonb
+        where true
+          ${Object.keys(filter).length ? sql`and metadata @> ${sql.json(filter)}::jsonb` : sql``}
+          ${body.date ? sql`and created_at::date = ${body.date}::date` : sql``}
+          ${body.since ? sql`and created_at::date >= ${body.since}::date` : sql``}
+          ${body.until ? sql`and created_at::date <= ${body.until}::date` : sql``}
         order by created_at desc limit ${limit}
       `;
       const results = rows.map(t => ({

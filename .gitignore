@@ -13,8 +13,6 @@ docs/superpowers/
 __pycache__/
 *.pyc
 
-# Local Docker setup
-local-docker/.env
 
 # Credentials & runtime state
 .env
@@ -32,5 +30,3 @@ docs/assets/agent-memory/promotional/generated-backgrounds/**/result.json
 docs/assets/agent-memory/screenshots/**/.chrome-*/
 integrations/openclaw-agent-memory/dist/
 
-# Local audit output
-local-docker/scripts

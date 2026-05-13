@@ -38,6 +38,9 @@
 
     .key-prompt { margin-top: 16px; font-size: 0.85rem; color: #888; }
     .key-prompt a { color: #1a1a2e; cursor: pointer; text-decoration: underline; }
+
+    .filters-hint { margin-top: 12px; max-width: 640px; text-align: center; font-size: 0.8rem; color: #666; line-height: 1.8; }
+    .filters-hint code { background: #ececf2; padding: 2px 7px; border-radius: 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; color: #1a1a2e; }
   </style>
 </head>
 <body>
@@ -48,6 +51,9 @@
     <input type="text" id="query" placeholder="What do you know about..." autofocus>
     <button onclick="search()">Search</button>
   </div>
+  <p class="filters-hint">
+    Filters: <code>tag:foo</code> · <code>type:reference</code> · <code>source:mcp</code> · <code>date:today</code> · <code>date:yesterday</code> · <code>date:2026-05-13</code> · <code>since:2026-05-01</code> · <code>until:2026-05-13</code>
+  </p>
   <p class="key-prompt" id="key-status"></p>
 </div>
 
@@ -93,18 +99,40 @@
     doSearch({ type, limit: 50 }, `type: ${type}`);
   }
 
+  function resolveDate(input) {
+    const lower = input.toLowerCase();
+    const fmt = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    if (lower === 'today') return fmt(new Date());
+    if (lower === 'yesterday') { const y = new Date(); y.setDate(y.getDate()-1); return fmt(y); }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(input)) return input;
+    return null;
+  }
+
   function search() {
     const raw = document.getElementById('query').value.trim();
     if (!raw) return;
-    if (raw.toLowerCase().startsWith('tag:')) {
+    const lower = raw.toLowerCase();
+    if (lower.startsWith('tag:')) {
       const tag = raw.slice(4).trim();
       if (tag) doSearch({ tag, limit: 50 }, `tag: ${tag}`);
-    } else if (raw.toLowerCase().startsWith('type:')) {
+    } else if (lower.startsWith('type:')) {
       const type = raw.slice(5).trim();
       if (type) doSearch({ type, limit: 50 }, `type: ${type}`);
-    } else if (raw.toLowerCase().startsWith('source:')) {
+    } else if (lower.startsWith('source:')) {
       const source = raw.slice(7).trim();
       if (source) doSearch({ source, limit: 50 }, `source: ${source}`);
+    } else if (lower.startsWith('date:')) {
+      const date = resolveDate(raw.slice(5).trim());
+      if (date) doSearch({ date, limit: 50 }, `date: ${date}`);
+      else document.getElementById('results').innerHTML = '<div class="status error">date must be today, yesterday, or YYYY-MM-DD</div>';
+    } else if (lower.startsWith('since:')) {
+      const since = resolveDate(raw.slice(6).trim());
+      if (since) doSearch({ since, limit: 50 }, `since: ${since}`);
+      else document.getElementById('results').innerHTML = '<div class="status error">since must be today, yesterday, or YYYY-MM-DD</div>';
+    } else if (lower.startsWith('until:')) {
+      const until = resolveDate(raw.slice(6).trim());
+      if (until) doSearch({ until, limit: 50 }, `until: ${until}`);
+      else document.getElementById('results').innerHTML = '<div class="status error">until must be today, yesterday, or YYYY-MM-DD</div>';
     } else {
       doSearch({ query: raw, limit: 10 }, `"${raw}"`);
     }
