@@ -5,6 +5,14 @@
 # Requires: curl, jq, OPEN_BRAIN_KEY environment variable
 set -euo pipefail
 
+# --- Guard: require jq ---
+if ! command -v jq &>/dev/null; then
+  echo "ERROR: jq is required but not found on PATH."
+  echo "  Windows: winget install jqlang.jq"
+  echo "  Or download jq.exe from https://jqlang.org/download/ and place it in a directory on your PATH."
+  exit 1
+fi
+
 # --- Guard: require OPEN_BRAIN_KEY ---
 if [[ -z "${OPEN_BRAIN_KEY:-}" ]]; then
   echo "ERROR: OPEN_BRAIN_KEY environment variable is not set."
