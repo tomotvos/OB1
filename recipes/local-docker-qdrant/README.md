@@ -137,7 +137,19 @@ Open `clients/bookmarklet.html` in Chrome and drag the button to your bookmarks 
 > [!NOTE]
 > Chrome blocks mixed-content requests (HTTP from HTTPS pages). The bookmarklet only works on HTTP pages and local files unless you put the server behind HTTPS (e.g., a Caddy reverse proxy).
 
-![4.2](https://img.shields.io/badge/4.2-PowerShell_Script-555?style=for-the-badge&labelColor=2E7D32)
+![4.2](https://img.shields.io/badge/4.2-AutoHotkey_Global_Hotkey_(Windows)-555?style=for-the-badge&labelColor=2E7D32)
+
+Requires [AutoHotkey v2](https://www.autohotkey.com/).
+
+1. Set the `OPEN_BRAIN_KEY` environment variable to your MCP access key
+2. Double-click `clients/capture.ahk` to start
+3. Press `Ctrl+Shift+B` in any application to capture the selected text
+
+The script auto-detects the source application (Teams, Outlook, Chrome, Edge, Word, etc.) and records it as provenance metadata. POSTs to `http://localhost:3100/capture-external`.
+
+To auto-start: press `Win+R`, type `shell:startup`, drop a shortcut to `clients/capture.ahk` there.
+
+![4.3](https://img.shields.io/badge/4.3-PowerShell_Script-555?style=for-the-badge&labelColor=2E7D32)
 
 ```powershell
 # Set once in your PowerShell profile:
@@ -150,7 +162,7 @@ $env:OPEN_BRAIN_KEY = "<your-MCP_ACCESS_KEY>"
 .\clients\capture.ps1
 ```
 
-![4.3](https://img.shields.io/badge/4.3-Search_UI-555?style=for-the-badge&labelColor=2E7D32)
+![4.4](https://img.shields.io/badge/4.4-Search_UI-555?style=for-the-badge&labelColor=2E7D32)
 
 Open `clients/search.html` directly in Chrome from the filesystem. No build step required.
 
@@ -247,7 +259,7 @@ Qdrant's readiness is determined by its `/readyz` endpoint. If the container sta
 **Issue: Bookmarklet doesn't work on HTTPS pages**
 
 This is Chrome's mixed-content policy — it blocks HTTP requests from HTTPS origins. Options:
-1. Use the PowerShell client instead (it calls localhost directly)
+1. Use the AutoHotkey or PowerShell client instead (they call localhost directly)
 2. Put the server behind a local HTTPS reverse proxy (e.g., [Caddy](https://caddyserver.com/))
 
 **Issue: Slow first request after container start**
