@@ -6,7 +6,7 @@ import { buildAclFilter } from "../acl.js";
 import type { Identity } from "../identity.js";
 
 export function registerStatsHandler(server: McpServer, identity: Identity): void {
-  server.tool(
+  server.registerTool(
     "thought_stats",
     {
       title: "Thought Statistics",

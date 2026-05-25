@@ -6,18 +6,18 @@ import { buildOwnerOnlyFilter } from "../acl.js";
 import type { Identity } from "../identity.js";
 
 export function registerEnrichHandler(server: McpServer, identity: Identity): void {
-  server.tool(
+  server.registerTool(
     "enrich_thoughts",
     {
       title: "Enrich Untagged Thoughts",
       description: "Run metadata extraction on thoughts that have missing or minimal metadata.",
       annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: false },
-    },
-    {
-      limit: z.number().optional().default(20).describe("Max thoughts to process in one run"),
-      ids: z.array(z.string().uuid()).optional().describe(
-        "Specific thought IDs to enrich (if omitted, finds minimally-tagged thoughts)"
-      ),
+      inputSchema: {
+        limit: z.number().optional().default(20).describe("Max thoughts to process in one run"),
+        ids: z.array(z.string().uuid()).optional().describe(
+          "Specific thought IDs to enrich (if omitted, finds minimally-tagged thoughts)"
+        ),
+      },
     },
     async ({ limit, ids }) => {
       try {

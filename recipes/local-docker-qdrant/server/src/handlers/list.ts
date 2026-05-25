@@ -6,23 +6,23 @@ import { buildAclFilter } from "../acl.js";
 import type { Identity } from "../identity.js";
 
 export function registerListHandler(server: McpServer, identity: Identity): void {
-  server.tool(
+  server.registerTool(
     "list_thoughts",
     {
       title: "List Recent Thoughts",
       description:
         "List recently captured thoughts with optional filters by type, topic, person, or time range.",
       annotations: { readOnlyHint: true },
-    },
-    {
-      limit: z.number().optional().default(10),
-      type: z
-        .string()
-        .optional()
-        .describe("Filter by type: observation, task, idea, reference, person_note"),
-      topic: z.string().optional().describe("Filter by topic tag"),
-      person: z.string().optional().describe("Filter by person mentioned"),
-      days: z.number().optional().describe("Only thoughts from the last N days"),
+      inputSchema: {
+        limit: z.number().optional().default(10),
+        type: z
+          .string()
+          .optional()
+          .describe("Filter by type: observation, task, idea, reference, person_note"),
+        topic: z.string().optional().describe("Filter by topic tag"),
+        person: z.string().optional().describe("Filter by person mentioned"),
+        days: z.number().optional().describe("Only thoughts from the last N days"),
+      },
     },
     async ({ limit, type, topic, person, days }) => {
       try {

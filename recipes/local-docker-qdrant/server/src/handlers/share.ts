@@ -4,17 +4,17 @@ import { getPoint, setPayload } from "../qdrant.js";
 import type { Identity } from "../identity.js";
 
 export function registerShareHandler(server: McpServer, identity: Identity): void {
-  server.tool(
+  server.registerTool(
     "share_thought",
     {
       title: "Share Thought",
       description:
         "Change the visibility of a thought you own. Set to 'shared' to make it visible to all users, or 'private' to restrict it to yourself.",
       annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: false },
-    },
-    {
-      thought_id: z.string().uuid().describe("UUID of the thought to update"),
-      visibility: z.enum(["private", "shared"]).describe("New visibility setting"),
+      inputSchema: {
+        thought_id: z.string().uuid().describe("UUID of the thought to update"),
+        visibility: z.enum(["private", "shared"]).describe("New visibility setting"),
+      },
     },
     async ({ thought_id, visibility }) => {
       try {
