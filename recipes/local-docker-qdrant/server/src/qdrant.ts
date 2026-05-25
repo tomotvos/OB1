@@ -68,7 +68,7 @@ function isAlreadyExists(result: unknown): boolean {
     "__body" in result
   ) {
     const r = result as { __status: number; __body: string };
-    return r.__status === 400 && r.__body.includes("already exists");
+    return (r.__status === 400 || r.__status === 409) && r.__body.includes("already exists");
   }
   return false;
 }
