@@ -18,7 +18,7 @@ export function registerListHandler(server: McpServer, identity: Identity): void
         type: z
           .string()
           .optional()
-          .describe("Filter by type: observation, task, idea, reference, person_note"),
+          .describe("Filter by type: observation, task, idea, reference, person_note, decision, meeting, summary"),
         topic: z.string().optional().describe("Filter by topic tag"),
         person: z.string().optional().describe("Filter by person mentioned"),
         days: z.number().optional().describe("Only thoughts from the last N days"),

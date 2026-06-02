@@ -68,7 +68,7 @@ export async function extractMetadata(text: string): Promise<{
 - "action_items": array of implied to-dos (empty if none)
 - "dates_mentioned": array of dates YYYY-MM-DD (empty if none)
 - "topics": array of 1-3 short topic tags (always at least one)
-- "type": one of "observation", "task", "idea", "reference", "person_note"
+- "type": one of "observation", "task", "idea", "reference", "person_note", "decision", "meeting", "summary"
 Only extract what's explicitly there. Return only the JSON object, nothing else.
 
 Thought: ${text}`,
